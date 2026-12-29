@@ -23,9 +23,9 @@ multLabel.className = "cg-label";
 multLabel.textContent = "GLB size multiplier (lower = smaller in game)";
 EA("cgconvert").before(multLabel, multBox);
 const mult = () => parseFloat(multBox.value) > 0 ? parseFloat(multBox.value) : 1;
-/* measured in Bloxd: editor size 1 = 0.175, editor size 2 = 0.375 */
-const toGame = n => (n <= 1 ? .175 * n : .175 + .2 * (n - 1)) * mult();
-const fromGame = v => { const n = v / mult(); return n <= .175 ? n / .175 : 1 + (n - .175) / .2; };
+
+const toGame = n => (n <= 1 ? .26 * n : .26 + .2575 * (n - 1)) * mult();
+const fromGame = v => { const n = v / mult(); return n <= .26 ? n / .26 : 1 + (n - .26) / .2575; };
 
 /* blocks in the scene that are GLB models */
 const oldY = y;
