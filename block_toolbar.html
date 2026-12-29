@@ -23,9 +23,9 @@ multLabel.className = "cg-label";
 multLabel.textContent = "GLB size multiplier (lower = smaller in game)";
 EA("cgconvert").before(multLabel, multBox);
 const mult = () => parseFloat(multBox.value) > 0 ? parseFloat(multBox.value) : 1;
-
-const toGame = n => (n <= 1 ? .26 * n : .26 + .2575 * (n - 1)) * mult();
-const fromGame = v => { const n = v / mult(); return n <= .26 ? n / .26 : 1 + (n - .26) / .2575; };
+/* game size = editor size × 4 × model fit (works for any GLB) */
+const toGame = (n, name) => n * 4 * models[name].fit * mult();
+const fromGame = (v, name) => v / (4 * models[name].fit * mult());
 
 /* blocks in the scene that are GLB models */
 const oldY = y;
@@ -83,7 +83,7 @@ document.getElementById("cgconvert").addEventListener("click", () => {
     const hit = /^M(\d+)(H|RA|LA|RL|LL)$/.exec(o.userData.label);
     if (!hit) return;
     const re = new RegExp('(B\\(M' + hit[1] + ',"' + hit[2] + '"\\),size:)\\[[^\\]]*\\]');
-    const size = +(toGame(o.scale.x)).toFixed(5);
+    const size = +(toGame(o.scale.x, o.userData.name)).toFixed(5);
     ae.value = ae.value.replace(re, "$1" + size);
   });
 });
@@ -106,7 +106,7 @@ loadBtn.onclick = () => {
   }
   input.value = text.replace(/(B\(M(\d+),"(\w+)"\),size:)([\d.]+)/g, (all, head, num, part, size) => {
     const name = ((consts[num] || "").split("[" + part + ",")[1] || "").split("]")[0];
-    const n = models[name] ? fromGame(+size) : size;
+    const n = models[name] ? fromGame(+size, name) : size;
     return head + "[" + n + "," + n + "," + n + "]";
   });
   oldLoad();
