@@ -12,6 +12,18 @@ const loaderReady = new Promise((ok, fail) => {
   document.head.appendChild(s);
 });
 
+/* in-game size calibration */
+const multBox = document.createElement("input");
+multBox.type = "number"; multBox.step = "0.01"; multBox.min = "0.001"; multBox.value = "1";
+multBox.style.cssText = "width:100%;box-sizing:border-box";
+try { multBox.value = localStorage.getItem("glbMult") || "1"; } catch (e) {}
+multBox.oninput = () => { try { localStorage.setItem("glbMult", multBox.value); } catch (e) {} };
+const multLabel = document.createElement("div");
+multLabel.className = "cg-label";
+multLabel.textContent = "GLB size multiplier (lower = smaller in game)";
+EA("cgconvert").before(multLabel, multBox);
+const mult = () => parseFloat(multBox.value) > 0 ? parseFloat(multBox.value) : 1;
+
 /* blocks in the scene that are GLB models */
 const oldY = y;
 y = function (id, name, pos, scale, rot, label) {
@@ -24,7 +36,7 @@ y = function (id, name, pos, scale, rot, label) {
     return x;
   });
   box.userData.id = id;
-  box.geometry = new THREE.BoxGeometry(...m.size);
+  box.geometry = new THREE.BoxGeometry(...m.size).translate(...m.center);
   box.userData.edges.geometry = new THREE.EdgesGeometry(box.geometry);
   box.userData.glb = m.root.clone(true);
   box.add(box.userData.glb);
@@ -67,8 +79,9 @@ document.getElementById("cgconvert").addEventListener("click", () => {
   b.filter(isGlb).forEach(o => {
     const hit = /^M(\d+)(H|RA|LA|RL|LL)$/.exec(o.userData.label);
     if (!hit) return;
-    const re = new RegExp('(B\\(M' + hit[1] + ',"' + hit[2] + '"\\),size:)\\[([^,\\]]*)[^\\]]*\\]');
-    ae.value = ae.value.replace(re, "$1$2");
+    const re = new RegExp('(B\\(M' + hit[1] + ',"' + hit[2] + '"\\),size:)\\[[^\\]]*\\]');
+    const size = +(o.scale.x * models[o.userData.name].fit * mult()).toFixed(5);
+    ae.value = ae.value.replace(re, "$1" + size);
   });
 });
 
@@ -88,7 +101,11 @@ loadBtn.onclick = () => {
       [...missing].map(n => n + ".glb").join(", ");
     return;
   }
-  input.value = text.replace(/(B\(M\d+,"\w+"\),size:)([\d.]+)/g, "$1[$2,$2,$2]");
+  input.value = text.replace(/(B\(M(\d+),"(\w+)"\),size:)([\d.]+)/g, (all, head, num, part, size) => {
+    const name = ((consts[num] || "").split("[" + part + ",")[1] || "").split("]")[0];
+    const n = models[name] ? size / (models[name].fit * mult()) : size;
+    return head + "[" + n + "," + n + "," + n + "]";
+  });
   oldLoad();
   input.value = text;
 };
@@ -100,7 +117,9 @@ function thumbnail(root) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-.6, .6, .6, -.6, .1, 10);
   const light = new THREE.DirectionalLight(16777215, .6);
   light.position.set(1, 2, 3);
-  scene.add(new THREE.AmbientLight(16777215, .8), light, root.clone(true));
+  const copy = root.clone(true);
+  copy.position.copy(new THREE.Box3().setFromObject(copy).getCenter(new THREE.Vector3()).negate());
+  scene.add(new THREE.AmbientLight(16777215, .8), light, copy);
   cam.position.set(0, 0, 3);
   r.render(scene, cam);
   const url = r.domElement.toDataURL();
@@ -114,10 +133,9 @@ function addModel(name, gltf) {
   const dim = bounds.getSize(new THREE.Vector3());
   const fit = 1 / (Math.max(dim.x, dim.y, dim.z) || 1); /* size 1 = 1 block long */
   const root = new THREE.Group();
-  gltf.scene.position.sub(bounds.getCenter(new THREE.Vector3()));
   root.add(gltf.scene);
   root.scale.setScalar(fit);
-  models[name] = { root, size: dim.multiplyScalar(fit).toArray().map(n => Math.max(n, .05)) };
+  models[name] = { root, fit, center: bounds.getCenter(new THREE.Vector3()).multiplyScalar(fit).toArray(), size: dim.multiplyScalar(fit).toArray().map(n => Math.max(n, .05)) };
 
   const id = "glb:" + name;
   A[id] = thumbnail(root);
