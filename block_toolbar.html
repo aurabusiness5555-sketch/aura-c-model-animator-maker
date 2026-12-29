@@ -16,13 +16,16 @@ const loaderReady = new Promise((ok, fail) => {
 const multBox = document.createElement("input");
 multBox.type = "number"; multBox.step = "0.01"; multBox.min = "0.001"; multBox.value = "1";
 multBox.style.cssText = "width:100%;box-sizing:border-box";
-try { multBox.value = localStorage.getItem("glbMult") || "1"; } catch (e) {}
-multBox.oninput = () => { try { localStorage.setItem("glbMult", multBox.value); } catch (e) {} };
+try { multBox.value = localStorage.getItem("glbMult2") || "1"; } catch (e) {}
+multBox.oninput = () => { try { localStorage.setItem("glbMult2", multBox.value); } catch (e) {} };
 const multLabel = document.createElement("div");
 multLabel.className = "cg-label";
 multLabel.textContent = "GLB size multiplier (lower = smaller in game)";
 EA("cgconvert").before(multLabel, multBox);
 const mult = () => parseFloat(multBox.value) > 0 ? parseFloat(multBox.value) : 1;
+/* measured in Bloxd: editor size 1 = 0.175, editor size 2 = 0.375 */
+const toGame = n => (n <= 1 ? .175 * n : .175 + .2 * (n - 1)) * mult();
+const fromGame = v => { const n = v / mult(); return n <= .175 ? n / .175 : 1 + (n - .175) / .2; };
 
 /* blocks in the scene that are GLB models */
 const oldY = y;
@@ -80,7 +83,7 @@ document.getElementById("cgconvert").addEventListener("click", () => {
     const hit = /^M(\d+)(H|RA|LA|RL|LL)$/.exec(o.userData.label);
     if (!hit) return;
     const re = new RegExp('(B\\(M' + hit[1] + ',"' + hit[2] + '"\\),size:)\\[[^\\]]*\\]');
-    const size = +(o.scale.x * models[o.userData.name].fit * mult()).toFixed(5);
+    const size = +(toGame(o.scale.x)).toFixed(5);
     ae.value = ae.value.replace(re, "$1" + size);
   });
 });
@@ -103,7 +106,7 @@ loadBtn.onclick = () => {
   }
   input.value = text.replace(/(B\(M(\d+),"(\w+)"\),size:)([\d.]+)/g, (all, head, num, part, size) => {
     const name = ((consts[num] || "").split("[" + part + ",")[1] || "").split("]")[0];
-    const n = models[name] ? size / (models[name].fit * mult()) : size;
+    const n = models[name] ? fromGame(+size) : size;
     return head + "[" + n + "," + n + "," + n + "]";
   });
   oldLoad();
